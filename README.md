@@ -147,16 +147,34 @@ Only for the maintainer. These builds use the production iCloud environment, exc
 | Command | Builds | Result |
 | --- | --- | --- |
 | `make release-free` | The free Mac app for GitHub, notarized | `build/free/Pastetron.zip` |
-| `make release-paid` | The Mac and iOS apps for the App Store | Uploaded to App Store Connect, but not submitted for review |
+| `make release-paid` | The Mac and iOS apps for the App Store | Uploaded to App Store Connect with notes for TestFlight, but not submitted for review |
 
 1. For `make release-free`, store the credentials for notarization in the keychain, once: `xcrun notarytool store-credentials Pastetron`. Never put them in the repository.
-2. For `make release-paid`, sign in to Xcode with an account that can upload to App Store Connect. The app also needs a record there, for both platforms.
+2. For `make release-paid`, sign in to Xcode with an account that can upload to App Store Connect. The app also needs a record there, for both platforms. Then set up the [TestFlight notes](#testflight-notes).
 3. If the iCloud schema changed, compare the development and production schemas with `xcrun cktool export-schema`, then deploy it in the CloudKit Console. **This can't be undone**, and a release with sync can't sync without it.
 4. Run the command. If Xcode says that a certificate or provisioning profile is missing, add `EXPORT_FLAGS=-allowProvisioningUpdates`.
 
 To only build, use `make package-free`, which doesn't notarize, or `make archive-paid`, which doesn't upload. `make archive-paid` stops if the Mac app contains anything from Sparkle, which the App Store doesn't allow.
 
 To give both versions the same build number, build them together with `make release-free release-paid`. If the free version fails, nothing is uploaded to App Store Connect.
+
+#### TestFlight notes
+
+After the upload, `make release-paid` uses [fastlane](https://fastlane.tools) to fill in "What to Test" for the Mac and iOS builds. It waits until Apple has processed them, and doesn't give them to testers itself.
+
+1. Install fastlane.
+2. In App Store Connect, under Users and Access > Integrations, create a team key for the App Store Connect API with the App Manager role. Download the key, which is only possible once.
+3. Store the key for fastlane, once, with your own IDs. Never put it in the repository.
+
+   ```sh
+   mkdir -p -m 700 ~/.appstoreconnect
+   (umask 077; jq -n --arg key_id KEY_ID --arg issuer_id ISSUER_ID --rawfile key AuthKey_KEY_ID.p8 '$ARGS.named' > ~/.appstoreconnect/fastlane.json)
+   ```
+
+   To store it elsewhere, set `APP_STORE_CONNECT_API_KEY_PATH`.
+4. Before each build of a new version, add a section for it to `TESTFLIGHT_NOTES.md`. Apple allows 4,000 bytes, and fastlane cuts off the rest.
+
+`make release-paid` stops before the upload if fastlane, the key or the section is missing. If only the notes fail after the upload, run `make testflight-notes`. It uses the archives in `build/paid`, so it doesn't build or upload again.
 
 #### Update feed
 
