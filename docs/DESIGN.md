@@ -38,9 +38,10 @@ each version changed since v0.6.1. When a decision changes, update it here.
    - A color is text that contains only a color code ([issue #58](https://github.com/amatos/Pastetron/issues/58)).
      The item shows a swatch next to the text, which stays as it is. Color objects, which hold no text, are not
      recorded for now ([issue #97](https://github.com/amatos/Pastetron/issues/97)).
-   - These codes count: hex with 6 or 8 digits, hex with 3 digits if at least one is a letter, `rgb(…)`, `rgba(…)`,
-     `hsl(…)`, `hsla(…)` and `oklch(…)`. With 8 digits, the opacity comes last, as in CSS. The rule for 3 digits
-     will be reviewed after real use ([issue #71](https://github.com/amatos/Pastetron/issues/71)).
+   - These codes count: hex with 6 or 8 digits, hex with 3 digits if at least one is a letter or all are the same,
+     `rgb(…)`, `rgba(…)`, `hsl(…)`, `hsla(…)` and `oklch(…)`. With 8 digits, the opacity comes last, as in CSS.
+     Grays such as `#333` count, but `#123` does not, because it is more likely an issue number
+     ([issue #71](https://github.com/amatos/Pastetron/issues/71)).
    - Colors sync as text, without a new iCloud field. Each device works out the swatch itself.
 5. **Age limit.** History is kept for 24 hours by default. Keeping it longer is opt-in, because
    clipboard history is sensitive. Configurable in the settings window.
@@ -69,7 +70,13 @@ each version changed since v0.6.1. When a decision changes, update it here.
      that Command-Z would bring back. New copies are recorded as before.
    - While history syncs, clearing also removes the items from iCloud and all other devices, and the confirmation
      says so. Each item is removed like a single one, so this also works without a connection, and items that
-     another device adds in the meantime stay. Sync stays on, unlike after "Delete Data from iCloud".
+     another device adds in the meantime stay. Sync stays on, unlike after "Delete Data from iCloud". The button
+     is off until everything from iCloud has arrived, because clearing would miss the rest.
+   - While sync is paused in the free version, clearing only affects that Mac, because the free version can't reach
+     iCloud. The items come back once sync continues, and the confirmation says so
+     ([issue #144](https://github.com/amatos/Pastetron/issues/144)).
+   - The button says what it clears: "Clear History on All Devices" while history syncs, and otherwise "Clear Local
+     History". In a free version that never synced, it is just "Clear History".
 9. **Launch at login.** An opt-in setting, off by default.
    - When macOS starts the app at login, it starts silently, without opening a window.
    - When the user opens the app, it shows the history, whether or not it was already running.
@@ -194,8 +201,8 @@ each version changed since v0.6.1. When a decision changes, update it here.
   - **Free, on GitHub:** the Mac app without iCloud sync. It updates itself with Sparkle
     ([issue #89](https://github.com/amatos/Pastetron/issues/89)), which the App Store doesn't allow. Its settings
     say that sync requires the App Store release. If sync was on there, it is paused: items that the free version
-    removes because of the limits stay on the other devices, and the settings warn about what happens when sync
-    continues.
+    removes because of the limits, or that the user clears, stay on the other devices, and the settings warn about
+    what happens when sync continues.
     It is a separate Xcode target, `PastetronFree`, because a target can't link a package in only some builds.
     `make archive-paid` checks that the App Store version contains nothing from Sparkle.
   - Sparkle downloads updates in its own service, so the free version has no network access of its own and previews

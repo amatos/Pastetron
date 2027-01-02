@@ -101,11 +101,15 @@ final class HistoryStore {
     }
 
     /// Removes every item for the user, who can't undo this. While history syncs, other devices remove the
-    /// same items too, but keep what they added in the meantime.
+    /// same items too, but keep what they added in the meantime. While sync is paused, this only affects this Mac.
     func clear() throws {
         let items = try read(FetchDescriptor<ClipboardItem>())
         forgetRemoved()
-        for item in items { delete(item, at: max(.now, item.copiedAt)) }
+        if isSyncPaused {
+            deleteFromThisMac(items)
+        } else {
+            for item in items { delete(item, at: max(.now, item.copiedAt)) }
+        }
         save()
     }
 
@@ -131,9 +135,7 @@ final class HistoryStore {
         guard !outside.isEmpty else { return }
         guard let confirmLimits else {
             // The free version can't confirm the limits while sync is paused, so other Macs must keep these items.
-            outside.forEach(context.delete)
-            // Once sync continues, those that the shared limits still allow come back.
-            if settings.isSyncOn { settings.isFullFetchPending = true }
+            deleteFromThisMac(outside)
             save()
             return
         }
@@ -149,6 +151,15 @@ final class HistoryStore {
             guard let stillOutside = try? items(outside: settings.historyLimits, now: now) else { return }
             delete(stillOutside.filter { ids.contains($0.persistentModelID) })
         }
+    }
+
+    /// Sync was on in the App Store release, and this is the free version, which can't confirm the limits.
+    private var isSyncPaused: Bool { confirmLimits == nil && settings.isSyncOn }
+
+    /// Other Macs keep the items. Once sync continues, those that the shared limits still allow come back.
+    private func deleteFromThisMac(_ items: [ClipboardItem]) {
+        items.forEach(context.delete)
+        if isSyncPaused { settings.isFullFetchPending = true }
     }
 
     /// Two Macs can record the same content before they hear from each other.

@@ -17,6 +17,10 @@ final class SyncController {
     /// Sync was on in the App Store release, which shares its history and settings with the free version.
     /// It continues when that release is opened again.
     var isPaused: Bool { !isAvailable && settings.isSyncOn }
+    /// Items from iCloud are still on their way to this Mac, so clearing its history would miss them.
+    var isMissingItems: Bool { isOn && (settings.isFullFetchPending || isFetchingAll) }
+    /// Kept here, because views don't notice when the sync progress in the database changes.
+    private var isFetchingAll = false
     /// Items that were removed on this Mac are still in iCloud, and stay there while sync is off.
     var hasUnsentRemovals: Bool { history?.hasUnsentRemovals ?? false }
 
@@ -178,7 +182,7 @@ final class SyncController {
             if settings.isFullFetchPending {
                 // Only now, because without its state the engine can't tell what was deleted from iCloud.
                 engine.stop()
-                history.engineState = nil
+                history.fetchAgain()
                 settings.isFullFetchPending = false
                 startEngine(for: history)
                 guard let restarted = self.engine else { return }
@@ -188,6 +192,7 @@ final class SyncController {
             }
             problems[.fetch] = nil
             history.finishFetching()
+            isFetchingAll = !history.hasFetched
             engine.send()
         } catch {
             if engine === self.engine { report(error, in: .fetch) }
@@ -233,6 +238,7 @@ final class SyncController {
     private func startEngine(for history: SyncedHistory) {
         guard let cloud else { return }
         self.history = history
+        isFetchingAll = !history.hasFetched
         engine = cloud.startSync(of: history) { [weak self] in self?.handle($0) }
     }
 

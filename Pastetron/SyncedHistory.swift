@@ -86,6 +86,14 @@ final class SyncedHistory {
         }
     }
 
+    var hasFetched: Bool { progress?.hasFetched == true }
+
+    /// Without the engine's state, everything in iCloud arrives again.
+    func fetchAgain() {
+        progress?.hasFetched = false
+        engineState = nil
+    }
+
     /// Everything that was in iCloud has arrived.
     func finishFetching() {
         guard let progress, !progress.hasFetched else { return }
@@ -97,7 +105,7 @@ final class SyncedHistory {
     // MARK: Sending
 
     func pendingChanges(now: Date = .now) -> [CKSyncEngine.PendingRecordZoneChange] {
-        guard progress?.hasFetched == true else { return [] }
+        guard hasFetched else { return [] }
         var items = FetchDescriptor<ClipboardItem>(predicate: #Predicate { $0.needsUpload })
         items.propertiesToFetch = [\.syncID]
         let cutoff = now.addingTimeInterval(-Self.deletionLifetime)
@@ -192,7 +200,7 @@ final class SyncedHistory {
         if !records.isEmpty { store.changeCount += 1 }
         store.saveQuietly()
         // While history first arrives, this would read every item after each batch. `finishFetching` merges once.
-        if progress?.hasFetched == true { store.mergeDuplicates() }
+        if hasFetched { store.mergeDuplicates() }
         store.enforceLimits()
     }
 

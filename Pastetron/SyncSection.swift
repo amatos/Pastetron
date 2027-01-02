@@ -31,7 +31,7 @@ struct SyncSection: View {
                     .foregroundStyle(.secondary)
                 if sync.isPaused {
                     Label(
-                        "Sync is paused, because it was on in the App Store release. When you open that release again, items that you removed here are also removed from your other devices, and the shared limits apply again. This can delete items from this Mac.",
+                        "Sync is paused, because it was on in the App Store release. When you open that release again, items that you removed one by one here are also removed from your other devices. Clearing the history here only affects this Mac, so those items come back. The shared limits also apply again, which can delete items from this Mac.",
                         systemImage: "exclamationmark.triangle"
                     )
                 }

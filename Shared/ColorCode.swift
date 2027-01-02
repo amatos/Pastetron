@@ -26,8 +26,8 @@ nonisolated struct ColorCode: Equatable {
         guard digits.allSatisfy({ $0.isASCII && $0.isHexDigit }), let value = Int(digits, radix: 16) else { return nil }
         switch digits.count {
         case 3:
-            // `#123` is more likely to be the number of an issue.
-            guard digits.contains(where: \.isLetter) else { return nil }
+            // `#123` is more likely to be the number of an issue, but `#333` is a common gray.
+            guard digits.contains(where: \.isLetter) || Set(digits).count == 1 else { return nil }
             // Each digit counts twice, so `#F80` is `#FF8800`.
             color = RGBColor(hex: ((value & 0xF00) << 8 | (value & 0xF0) << 4 | value & 0xF) * 0x11)
         case 6:

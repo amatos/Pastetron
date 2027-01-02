@@ -9,14 +9,14 @@ extension HistoryPanelTests {
     /// Clears history in the real settings, and reads what the dialog says.
     @MainActor
     struct ClearHistoryDialogTests {
-        enum Sync { case off, on, paused }
+        enum Sync { case unavailable, off, on, paused }
 
-        @Test(arguments: [Sync.off, .on, .paused])
+        @Test(arguments: [Sync.unavailable, .off, .on, .paused])
         func saysWhereHistoryIsRemovedAndRemovesItOnlyAfterConfirmation(state: Sync) async throws {
             let mac = try FakeMac()
             mac.copy("a")
-            if state != .off { try await mac.sync.turnOn(limits: mac.settings.historyLimits) }
-            if state == .paused { try mac.restart(asFreeVersion: true) }
+            if state == .on || state == .paused { try await mac.sync.turnOn(limits: mac.settings.historyLimits) }
+            if state == .unavailable || state == .paused { try mac.restart(asFreeVersion: true) }
             let window = NSWindow(
                 contentViewController: NSHostingController(
                     rootView: SettingsView(settings: mac.settings, store: mac.store, sync: mac.sync)))
@@ -42,11 +42,11 @@ extension HistoryPanelTests {
                 let texts = dialog.views(NSTextField.self).map(\.stringValue)
                 let expected =
                     switch state {
-                    case .off: "This removes all items from this Mac only. You can't undo this."
+                    case .unavailable, .off: "This removes all items from this Mac only. You can't undo this."
                     case .on:
                         "This removes all items from this Mac, from iCloud and from all your other devices. Sync stays on. You can't undo this."
                     case .paused:
-                        "This removes all items from this Mac. They will also be removed from iCloud and from all your other devices when you open the App Store release again. You can't undo this."
+                        "This removes all items from this Mac only. Items in iCloud and on your other devices stay there, and come back to this Mac when you open the App Store release again. To delete them from iCloud, you need the App Store release. You can't undo this."
                     }
                 #expect(texts.contains(expected))
                 #expect(try mac.texts() == ["a"])
@@ -57,14 +57,16 @@ extension HistoryPanelTests {
             try await answer("Cancel")
             try await Task.sleep(for: .milliseconds(300))
             #expect(try mac.texts() == ["a"])
-            try await answer("Clear History")
+            let title =
+                switch state {
+                case .unavailable: "Clear History"
+                case .off, .paused: "Clear Local History"
+                case .on: "Clear History on All Devices"
+                }
+            try await answer(title)
             try await waitUntil { try mac.texts().isEmpty }
             #expect(mac.sync.isOn == (state == .on))
-            if state == .paused {
-                try mac.restart()
-                await mac.check()
-            }
-            #expect(mac.cloud.records.compactMap(HistoryRecord.content).isEmpty)
+            #expect(mac.cloud.records.compactMap(HistoryRecord.content).count == (state == .paused ? 1 : 0))
         }
     }
 }

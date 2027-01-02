@@ -74,7 +74,8 @@ final class AppSettings {
     var isCloudDeletionPending: Bool {
         didSet { defaults.set(isCloudDeletionPending, forKey: Key.isCloudDeletionPending) }
     }
-    /// Whether the free version removed items that iCloud may still have. They are fetched once sync continues.
+    /// Whether the free version removed items only from this Mac, which iCloud may still have. They are fetched once
+    /// sync continues.
     var isFullFetchPending: Bool {
         didSet { defaults.set(isFullFetchPending, forKey: Key.isFullFetchPending) }
     }
