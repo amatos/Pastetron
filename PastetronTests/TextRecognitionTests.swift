@@ -45,7 +45,10 @@ struct TextRecognitionTests {
     }
 
     @Test func findsAScreenshotByItsText() async throws {
-        store.add(CapturedContent(image: CapturedImage(data: try screenshot(), type: "public.png")))
+        let screenshot = try screenshot()
+        // Shows why Vision fails, which the app ignores.
+        _ = try await TextRecognition.text(in: screenshot)
+        store.add(CapturedContent(image: CapturedImage(data: screenshot, type: "public.png")))
         await store.recognizeText()
         let items = try environment.items()
         #expect(HistorySearch("configuracao nao esta disponivel").matches(in: items) == items)

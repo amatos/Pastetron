@@ -1,3 +1,4 @@
+import CoreML
 import Foundation
 import SwiftData
 import Vision
@@ -12,10 +13,19 @@ nonisolated enum TextRecognition {
         request.automaticallyDetectsLanguage = true
         // By default, text lower than 1/32 of the image is ignored, which is most text in a screenshot.
         request.minimumTextHeightFraction = 0
+        // Vision fails on a Mac without a Neural Engine, such as a virtual one, unless it is told to use the CPU.
+        for (stage, devices) in request.supportedComputeStageDevices where !devices.contains(where: \.isNeuralEngine) {
+            request.setComputeDevice(devices.first(where: \.isCPU), for: stage)
+        }
         // Spaces, so that search finds phrases that continue on the next line.
         return try await request.perform(on: image).compactMap { $0.topCandidates(1).first?.string }
             .joined(separator: " ")
     }
+}
+
+nonisolated extension MLComputeDevice {
+    fileprivate var isNeuralEngine: Bool { if case .neuralEngine = self { true } else { false } }
+    fileprivate var isCPU: Bool { if case .cpu = self { true } else { false } }
 }
 
 /// Makes images searchable by the text they show.
