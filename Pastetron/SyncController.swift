@@ -1,3 +1,4 @@
+import CloudKit
 import Foundation
 import Observation
 import os
@@ -225,6 +226,9 @@ final class SyncController {
             }
             problems[.state] = nil
             return true
+        } catch let error as CKError where error.code == .serverRecordChanged {
+            // Something else saved the state at the same time. The next check tries again.
+            return false
         } catch {
             if isOn { report(error, in: .state) }
             return false

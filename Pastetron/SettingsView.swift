@@ -40,7 +40,7 @@ struct SettingsView: View {
                 Toggle(isOn: recognizesText) {
                     Text("Recognize text in images")
                     Text("Lets you find images by the text they show. Turning this off deletes the recognized text.")
-                    if sync.isOn { Text("This applies to all your synced Mac computers.") }
+                    if sync.isOn || sync.isPaused { Text("This applies to all your synced Mac computers.") }
                 }
             }
             IgnoredAppsSection(settings: settings)

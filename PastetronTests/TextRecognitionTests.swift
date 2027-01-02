@@ -389,6 +389,20 @@ struct TextRecognitionSyncTests {
         #expect(cloud.state?.recognizesText == isSaving)
     }
 
+    /// iCloud refuses this if the limits or the setting were saved a moment ago.
+    @Test func aConflictIsNotShownAndTriedAgain() async throws {
+        try await turnOn()
+        cloud.duringRecognitionSave = { throw CKError(.serverRecordChanged) }
+        one.sync.changeRecognizesText(to: false)
+        #expect(await !one.sync.refresh())
+        #expect(one.sync.message == nil)
+        #expect(one.settings.isRecognizesTextPending)
+        cloud.duringRecognitionSave = {}
+        await one.check()
+        #expect(!one.settings.isRecognizesTextPending)
+        #expect(cloud.state?.recognizesText == false)
+    }
+
     @Test(arguments: [true, false])
     func offWinsWhenAMacJoins(isOffInICloud: Bool) async throws {
         (isOffInICloud ? one : two).sync.changeRecognizesText(to: false)

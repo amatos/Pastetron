@@ -34,7 +34,7 @@ final class FakeCloud: SyncingCloudStore {
     private(set) var fetchCount = 0
     /// Runs while an answer is on its way.
     var duringLoad: () async -> Void = {}
-    var duringRecognitionSave: () async -> Void = {}
+    var duringRecognitionSave: () async throws -> Void = {}
     private var version = 0
     private let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
 
@@ -69,8 +69,8 @@ final class FakeCloud: SyncingCloudStore {
 
     func saveRecognizesText(_ isOn: Bool) async throws {
         try connect()
+        try await duringRecognitionSave()
         state?.recognizesText = isOn
-        await duringRecognitionSave()
     }
 
     func createHistory(_ id: UUID) async throws {
