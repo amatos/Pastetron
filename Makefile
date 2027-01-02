@@ -25,8 +25,9 @@ FREE_UPDATES := $(FREE_DIR)/updates
 FREE_INFO = $(shell plutil -extract $(1) raw $(FREE_APP)/Contents/Info.plist)
 FREE_VERSION = $(call FREE_INFO,CFBundleShortVersionString)
 FREE_BUILD = $(call FREE_INFO,CFBundleVersion)
-# Prints the section for the version from the release notes. Make needs \ before each #.
-FREE_NOTES = awk '/^\#\# /{on = ($$0 == "\#\# PasteTron $(FREE_VERSION)"); next} on' RELEASE_NOTES.md
+# Prints the section for the version $(1) from the notes in $(2). Make needs \ before each #.
+NOTES = awk '/^\#\# /{on = ($$0 == "\#\# PasteTron $(1)"); next} on' $(2)
+FREE_NOTES = $(call NOTES,$(FREE_VERSION),RELEASE_NOTES.md)
 # Where the app downloads the zip of a release. Another address is only useful to test updates.
 DOWNLOAD_URL = https://github.com/amatos/PasteTron/releases/download/v$(FREE_VERSION)/
 GENERATE_APPCAST := $(BUILD_DIR)/SourcePackages/artifacts/sparkle/Sparkle/bin/generate_appcast
@@ -40,8 +41,19 @@ PAID_ARCHIVE_MAC := $(PAID_DIR)/Pastetron.xcarchive
 PAID_APP := $(PAID_ARCHIVE_MAC)/Products/Applications/Pastetron.app
 PAID_ARCHIVE_IOS := $(PAID_DIR)/PastetroniOS.xcarchive
 UPLOAD := xcodebuild -exportArchive -exportOptionsPlist AppStoreExportOptions.plist
+PAID_INFO = $(shell plutil -extract ApplicationProperties.$(1) raw $(PAID_ARCHIVE_MAC)/Info.plist)
+PAID_VERSION = $(call PAID_INFO,CFBundleShortVersionString)
+PAID_NOTES = $(call NOTES,$(PAID_VERSION),TESTFLIGHT_NOTES.md)
+# The App Store Connect API key for fastlane, which must stay out of the repository.
+APP_STORE_CONNECT_API_KEY_PATH ?= $(HOME)/.appstoreconnect/fastlane.json
+# Sets the notes on the build for the platform $(1), and waits up to an hour for Apple to process it.
+# skip_submission makes fastlane stop after that, so that it doesn't give the build to testers.
+SET_NOTES = FASTLANE_OPT_OUT_USAGE=1 FASTLANE_SKIP_UPDATE_CHECK=1 fastlane run upload_to_testflight \
+	distribute_only:true skip_submission:true wait_processing_timeout_duration:3600 \
+	api_key_path:'$(APP_STORE_CONNECT_API_KEY_PATH)' app_identifier:$(call PAID_INFO,CFBundleIdentifier) app_platform:$(1) \
+	app_version:$(PAID_VERSION) build_number:$(call PAID_INFO,CFBundleVersion) changelog:"$$($(PAID_NOTES))"
 
-.PHONY: build build-local build-free-local build-ios test test-ios package-free release-free appcast draft-release archive-paid check-paid release-paid clean
+.PHONY: build build-local build-free-local build-ios test test-ios package-free release-free appcast draft-release archive-paid check-paid check-testflight release-paid testflight-notes clean
 
 build:
 	$(XCODEBUILD) $(RELEASE) build
@@ -112,10 +124,23 @@ check-paid:
 	! codesign -d --entitlements - $(PAID_APP) 2>&1 | grep -e '-spk[si]'
 	! otool -L $(PAID_APP)/Contents/MacOS/Pastetron | grep -i sparkle
 
-# Uploads to App Store Connect, but doesn't submit for review.
+# What the notes for TestFlight need, checked before the upload.
+check-testflight:
+	command -v fastlane
+	test -f '$(APP_STORE_CONNECT_API_KEY_PATH)'
+	$(PAID_NOTES) | grep -q '[^[:space:]]'
+
+# Uploads to App Store Connect with notes for TestFlight, but doesn't submit for review.
 release-paid: archive-paid
+	$(MAKE) check-testflight
 	$(UPLOAD) -archivePath $(PAID_ARCHIVE_MAC) $(EXPORT_FLAGS)
 	$(UPLOAD) -archivePath $(PAID_ARCHIVE_IOS) $(EXPORT_FLAGS)
+	$(MAKE) testflight-notes
+
+# Sets the notes on the builds that `make release-paid` uploaded. Can be repeated, for example after a timeout.
+testflight-notes: check-testflight
+	$(call SET_NOTES,osx)
+	$(call SET_NOTES,ios)
 
 clean:
 	rm -rf $(BUILD_DIR)
