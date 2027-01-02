@@ -99,6 +99,8 @@ each version changed since v0.6.1. When a decision changes, update it here.
     - On the Mac, images are also found by the text they show. Vision recognizes it in the background, once
       for each image, including those already in history. The text stays on that Mac
       ([issue #19](https://github.com/amatos/Pastetron/issues/19)).
+    - Vision's accurate level can't run in a virtual Mac, which has no Neural Engine. The fast level is used there,
+      and misreads some letters.
     - A checkbox on each image and a setting for all images turn this off, which deletes the recognized text.
       An image needs both to be on. The setting doesn't change the checkboxes.
     - Both sync. For each image, the latest choice wins, and off wins a tie. It has its own date, so that it
