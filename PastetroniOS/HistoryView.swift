@@ -61,13 +61,10 @@ private struct HistoryList: View {
                     .listRowSeparator(.hidden)
             }
             ForEach(matches) { item in
-                Button {
-                    copy(item)
-                } label: {
-                    HistoryRow(item: item, download: item.syncID.flatMap { mirror.progressOfDownloads[$0] })
-                }
-                .buttonStyle(.plain)
-                .accessibilityHint("Copies this item")
+                HistoryRow(
+                    item: item, download: item.syncID.flatMap { mirror.progressOfDownloads[$0] },
+                    onCopy: { copy(item) }, onRecognizesTextChange: { setRecognizesText($0, of: item) }
+                )
                 .listRowSeparator(.hidden)
                 .contextMenu {
                     Button("Copy", systemImage: "doc.on.doc") { copy(item) }
@@ -117,6 +114,14 @@ private struct HistoryList: View {
             } catch {
                 errorMessage = error.localizedDescription
             }
+        }
+    }
+
+    private func setRecognizesText(_ isOn: Bool, of item: ClipboardItem) {
+        do {
+            try mirror.setRecognizesText(isOn, of: item)
+        } catch {
+            errorMessage = error.localizedDescription
         }
     }
 

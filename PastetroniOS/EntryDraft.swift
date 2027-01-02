@@ -10,11 +10,14 @@ final class EntryDraft {
             guard !isOpen else { return }
             text = ""
             pasted = nil
+            recognizesText = true
         }
     }
     var text = ""
     /// Formatted text or an image, which can't be edited here.
     var pasted: CapturedContent?
+    /// Whether the Macs may recognize the text in a pasted image.
+    var recognizesText = true
 
     var content: CapturedContent? { pasted ?? CapturedContent(writtenText: text) }
 

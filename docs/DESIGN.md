@@ -175,11 +175,15 @@ each version changed since v0.6.1. When a decision changes, update it here.
     [issue #46](https://github.com/amatos/Pastetron/issues/46), and the full requirements in
     [issue #29](https://github.com/amatos/Pastetron/issues/29).
     - The device mirrors iCloud. It never merges duplicates or changes the limits, and changes iCloud only when
-      the user removes an item, adds an entry or deletes all data.
+      the user removes an item, adds an entry, changes whether the text in an image is recognized, or deletes all
+      data.
     - Items outside the limits are deleted from the device, but not from iCloud. If the limits are raised, the
       device downloads its copy again.
     - Images and formatting stored in files are downloaded when they are needed.
-    - Removed items and added entries are queued on the device. Deleting all data is never queued.
+    - Removed items, added entries and changed text recognition are queued on the device. Deleting all data is
+      never queued.
+    - "Searchable text" is a checkbox below each image, and a switch when adding one, so that no Mac recognizes the
+      text before the user can turn it off. The app doesn't show whether the setting for all images is off.
     - Pasted files are refused, as on the Mac, except for images.
     - Copies stay on the device, unless a setting lets them reach other devices through Universal Clipboard. It is
       off by default and doesn't sync ([issue #48](https://github.com/amatos/Pastetron/issues/48)).

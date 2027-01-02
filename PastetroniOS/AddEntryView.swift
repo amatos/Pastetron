@@ -31,6 +31,13 @@ struct AddEntryView: View {
                             }
                     }
                 }
+                if draft.pasted?.image != nil {
+                    Section {
+                        Toggle("Searchable text", isOn: $draft.recognizesText)
+                    } footer: {
+                        Text("Your Mac computers then recognize the text in this image, so that search there finds it.")
+                    }
+                }
                 Section {
                     VStack(spacing: 12) {
                         Text("Type or paste above. To keep the formatting, use this button:")
@@ -105,7 +112,7 @@ struct AddEntryView: View {
     private func add() {
         guard let content = draft.content else { return }
         run {
-            try await mirror.add(content)
+            try await mirror.add(content, recognizesText: draft.recognizesText)
             // This view can be gone, if the app was locked in the meantime.
             draft.isOpen = false
         }
