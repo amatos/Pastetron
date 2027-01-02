@@ -83,6 +83,8 @@ final class SyncController {
             settings.historyLimits = limits
             settings.syncedHistoryID = state.historyID
             settings.isCloudDeletionPending = false
+            // If this Mac and iCloud disagree, off wins.
+            settings.isRecognizesTextPending = !settings.recognizesText
             settings.isSyncOn = true
             updateStore()
             startEngine(for: history)
@@ -148,13 +150,24 @@ final class SyncController {
         settings.historyLimits = limits
     }
 
+    /// Turns text recognition on or off on all synced Macs. This Mac doesn't wait for iCloud, and tells it once
+    /// there is a connection. In the free version, that is after the App Store release is opened again.
+    func changeRecognizesText(to isOn: Bool) {
+        store.setRecognizesText(isOn)
+        guard settings.isSyncOn else { return }
+        settings.isRecognizesTextPending = true
+        // An answer that is on its way must not undo this.
+        changeCount += 1
+        Task { await refresh() }
+    }
+
     /// Meant to be called every few seconds, and when history opens. Asks iCloud for changes from other
     /// Macs every five minutes, every 15 seconds while history is open, or right away if iCloud could not
     /// be reached the last time. Announcements from macOS are not used, because not all of them arrive.
     func checkIfDue(now: ContinuousClock.Instant = .now) async {
         guard isOn else { return }
         let interval: Duration = isHistoryOpen() ? .seconds(15) : .seconds(300)
-        let isRetry = problems[.state] != nil || problems[.fetch] != nil
+        let isRetry = problems[.state] != nil || problems[.fetch] != nil || settings.isRecognizesTextPending
         if !isRetry, let lastCheck, now - lastCheck < interval { return }
         lastCheck = now
         guard await refresh(), var engine, let history else { return }
@@ -181,7 +194,8 @@ final class SyncController {
         }
     }
 
-    /// Adopts the limits that other Macs changed. Returns whether the limits on this Mac are up to date.
+    /// Adopts the limits and the text recognition setting that other Macs changed. Returns whether the limits on
+    /// this Mac are up to date.
     @discardableResult
     func refresh() async -> Bool {
         guard isOn, let cloud, !isBusy else { return false }
@@ -192,11 +206,18 @@ final class SyncController {
             // The engine knows why the history is gone, and turns sync off accordingly.
             if !isCurrent { try await engine?.fetch() }
             guard isOn, !isBusy, changeCount == self.changeCount else { return false }
-            guard isCurrent, let limits = state?.limits else {
+            guard isCurrent, let state, let limits = state.limits else {
                 stop(because: Self.deletedNotice)
                 return false
             }
             if settings.historyLimits != limits { settings.historyLimits = limits }
+            if settings.isRecognizesTextPending {
+                try await cloud.saveRecognizesText(settings.recognizesText)
+                guard isOn, !isBusy, changeCount == self.changeCount else { return false }
+                settings.isRecognizesTextPending = false
+            } else if settings.recognizesText != state.recognizesText {
+                store.setRecognizesText(state.recognizesText)
+            }
             problems[.state] = nil
             return true
         } catch {
@@ -280,6 +301,7 @@ final class SyncController {
         settings.isSyncOn = false
         settings.syncedHistoryID = nil
         settings.isFullFetchPending = false
+        settings.isRecognizesTextPending = false
         do {
             try history?.stop()
         } catch {

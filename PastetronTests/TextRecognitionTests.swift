@@ -1,4 +1,5 @@
 import AppKit
+import CloudKit
 import SwiftData
 import Testing
 
@@ -178,8 +179,8 @@ struct TextRecognitionTests {
         for (index, id) in ["a", "b"].enumerated() {
             let item = ClipboardItem(content: content("same"), sourceApp: nil, copiedAt: .now)
             item.syncID = id
-            item.recognizesText = index != off
-            item.recognizedText = index != off ? "found" : nil
+            item.recognizedText = "found"
+            if index == off { item.adopt(RecognitionChoice(isOn: false, changedAt: .now)) }
             store.context.insert(item)
         }
         store.mergeDuplicates()
@@ -187,6 +188,229 @@ struct TextRecognitionTests {
         #expect(items.count == 1)
         #expect(items.first?.recognizesText == false)
         #expect(items.first?.recognizedText == nil)
+    }
+}
+
+/// The choice for each image and the setting for all of them, on two Macs that sync.
+@MainActor
+struct TextRecognitionSyncTests {
+    private let cloud = FakeCloud()
+    private let one: FakeMac
+    private let two: FakeMac
+    private let limits = HistoryLimits(days: 30, size: 250_000_000)
+    private let start = Date.now.addingTimeInterval(-3600)
+
+    init() throws {
+        one = try FakeMac(cloud: cloud)
+        two = try FakeMac(cloud: cloud)
+    }
+
+    private func turnOn() async throws {
+        try await one.sync.turnOn(limits: limits)
+        try await two.sync.turnOn(limits: limits)
+    }
+
+    private func syncBoth() async {
+        for _ in 0..<3 {
+            await one.check()
+            await two.check()
+        }
+    }
+
+    private func item(on mac: FakeMac) throws -> ClipboardItem { try #require(try mac.items().first) }
+
+    private func choose(_ isOn: Bool, on mac: FakeMac) throws {
+        mac.store.setRecognizesText(isOn, of: try item(on: mac))
+    }
+
+    /// Both Macs agree, and nothing is waiting.
+    private func expectBoth(_ isOn: Bool, sourceLocation: SourceLocation = #_sourceLocation) throws {
+        for mac in [one, two] {
+            let items = try mac.items()
+            #expect(items.map(\.recognizesText) == [isOn], sourceLocation: sourceLocation)
+            #expect(items.allSatisfy { !$0.needsUpload }, sourceLocation: sourceLocation)
+        }
+    }
+
+    /// An item that both Macs have, with recognized text. What kind of item it is makes no difference to sync.
+    private func shareItem() async throws {
+        try await turnOn()
+        one.copy("a", at: start)
+        await syncBoth()
+        for mac in [one, two] { try item(on: mac).recognizedText = "found" }
+    }
+
+    @Test func turningAnItemOffDeletesItsTextEverywhere() async throws {
+        try await shareItem()
+        try choose(false, on: one)
+        await syncBoth()
+        try expectBoth(false)
+        #expect(try item(on: two).recognizedText == nil)
+
+        try choose(true, on: two)
+        await syncBoth()
+        try expectBoth(true)
+        #expect(try item(on: one).copiedAt == start)
+    }
+
+    @Test func anImageThatIsOffArrivesOff() async throws {
+        one.store.add(CapturedContent(image: CapturedImage(data: try image(.png), type: "public.png")), at: start)
+        try choose(false, on: one)
+        try await turnOn()
+        try await one.waitForUploads()
+        await syncBoth()
+        try expectBoth(false)
+        await two.store.recognizeText { _ in
+            Issue.record("Recognized although it is off")
+            return ""
+        }
+    }
+
+    /// The later choice wins, whichever Mac sends first.
+    @Test(arguments: [true, false], [true, false])
+    func theLatestChoiceWins(isLatestOn: Bool, isLatestSentFirst: Bool) async throws {
+        try await shareItem()
+        cloud.isOffline = true
+        try choose(!isLatestOn, on: one)
+        try await Task.sleep(for: .milliseconds(5))
+        try choose(isLatestOn, on: two)
+        cloud.isOffline = false
+        for mac in isLatestSentFirst ? [two, one] : [one, two] { await mac.check() }
+        await syncBoth()
+        try expectBoth(isLatestOn)
+    }
+
+    @Test(arguments: [true, false])
+    func aNewCopyAndAChoiceDoNotUndoEachOther(isChoiceSentFirst: Bool) async throws {
+        try await shareItem()
+        cloud.isOffline = true
+        try choose(false, on: one)
+        two.copy("a", at: start + 60)
+        cloud.isOffline = false
+        for mac in isChoiceSentFirst ? [one, two] : [two, one] { await mac.check() }
+        await syncBoth()
+        try expectBoth(false)
+        #expect(try item(on: one).copiedAt == start + 60)
+        #expect(try item(on: two).copiedAt == start + 60)
+    }
+
+    @Test func aChoiceDuringAnUploadIsSentAfterwards() throws {
+        let history = SyncedHistory(historyID: UUID(), store: one.store)
+        one.copy("a", at: start)
+        try history.start()
+        history.finishFetching()
+        let id = CKRecord.ID(recordName: try #require(try item(on: one).syncID), zoneID: history.zoneID)
+        let upload = try #require(history.record(for: id, folder: .temporaryDirectory))
+        try choose(false, on: one)
+        history.didUpload(upload)
+        #expect(history.pendingChanges() == [.saveRecord(id)])
+        history.didUpload(try #require(history.record(for: id, folder: .temporaryDirectory)))
+        #expect(history.pendingChanges().isEmpty)
+    }
+
+    @Test func offSurvivesDuplicatesFromBothMacs() async throws {
+        one.copy("a", at: start)
+        two.copy("a", at: start + 1)
+        try choose(false, on: one)
+        try await turnOn()
+        await syncBoth()
+        try expectBoth(false)
+    }
+
+    @Test func offWinsATieAndAClockThatIsAheadDoesNotBlockChanges() throws {
+        one.copy("a", at: start)
+        let item = try item(on: one)
+        let future = Date.now.addingTimeInterval(3600)
+        item.adopt(RecognitionChoice(isOn: true, changedAt: future))
+        item.adopt(RecognitionChoice(isOn: false, changedAt: future))
+        #expect(!item.recognizesText)
+        item.adopt(RecognitionChoice(isOn: true, changedAt: future))
+        #expect(!item.recognizesText)
+        try choose(true, on: one)
+        #expect(item.recognizesText)
+    }
+
+    // MARK: The setting for all images
+
+    @Test func theSettingReachesTheOtherMacAndDeletesItsText() async throws {
+        try await shareItem()
+        one.sync.changeRecognizesText(to: false)
+        #expect(!one.settings.recognizesText)
+        try await waitUntil { !one.settings.isRecognizesTextPending }
+        await two.check()
+        #expect(!two.settings.recognizesText)
+        #expect(try item(on: two).recognizedText == nil)
+        try expectBoth(true)
+
+        // Changing the limits must not turn it on again.
+        try await two.sync.changeLimits(to: HistoryLimits(days: 90, size: 250_000_000))
+        await syncBoth()
+        #expect(!one.settings.recognizesText && !two.settings.recognizesText)
+
+        two.sync.changeRecognizesText(to: true)
+        try await waitUntil { !two.settings.isRecognizesTextPending }
+        await one.check()
+        #expect(one.settings.recognizesText)
+    }
+
+    @Test(arguments: [true, false])
+    func aChangeWithoutAConnectionOrInTheFreeVersionIsSentLater(isFreeVersion: Bool) async throws {
+        try await turnOn()
+        if isFreeVersion { try one.restart(asFreeVersion: true) } else { cloud.isNetworkDown = true }
+        one.sync.changeRecognizesText(to: false)
+        #expect(!one.settings.recognizesText)
+        try one.restart()
+        cloud.isNetworkDown = false
+        #expect(cloud.state?.recognizesText == true)
+        await one.check()
+        #expect(!one.settings.recognizesText)
+        #expect(cloud.state?.recognizesText == false)
+        await two.check()
+        #expect(!two.settings.recognizesText)
+    }
+
+    @Test(arguments: [true, false])
+    func anAnswerOnItsWayDoesNotUndoAChange(isSaving: Bool) async throws {
+        try await turnOn()
+        let change = { [one, cloud] in
+            cloud.duringLoad = {}
+            cloud.duringRecognitionSave = {}
+            one.sync.changeRecognizesText(to: isSaving)
+        }
+        if isSaving {
+            cloud.duringRecognitionSave = change
+            one.sync.changeRecognizesText(to: false)
+        } else {
+            cloud.duringLoad = change
+            _ = await one.sync.refresh()
+        }
+        try await waitUntil { !one.settings.isRecognizesTextPending }
+        #expect(one.settings.recognizesText == isSaving)
+        #expect(cloud.state?.recognizesText == isSaving)
+    }
+
+    @Test(arguments: [true, false])
+    func offWinsWhenAMacJoins(isOffInICloud: Bool) async throws {
+        (isOffInICloud ? one : two).sync.changeRecognizesText(to: false)
+        try await turnOn()
+        await syncBoth()
+        #expect(!one.settings.recognizesText && !two.settings.recognizesText)
+        #expect(cloud.state?.recognizesText == false)
+    }
+
+    @Test func withoutSyncTheSettingStaysOnThisMac() async throws {
+        one.sync.changeRecognizesText(to: false)
+        #expect(!one.settings.recognizesText && !one.settings.isRecognizesTextPending)
+        #expect(cloud.state == nil)
+    }
+
+    @Test func theSettingSurvivesDeletingHistoryFromICloud() async throws {
+        try await turnOn()
+        one.sync.changeRecognizesText(to: false)
+        try await waitUntil { !one.settings.isRecognizesTextPending }
+        try await one.sync.deleteFromCloud()
+        #expect(!one.settings.recognizesText)
+        #expect(cloud.state?.recognizesText == false)
     }
 }
 

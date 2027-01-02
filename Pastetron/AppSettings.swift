@@ -59,6 +59,10 @@ final class AppSettings {
     var recognizesText: Bool {
         didSet { defaults.set(recognizesText, forKey: Key.recognizesText) }
     }
+    /// Whether iCloud doesn't know about the latest change to `recognizesText` yet.
+    var isRecognizesTextPending: Bool {
+        didSet { defaults.set(isRecognizesTextPending, forKey: Key.isRecognizesTextPending) }
+    }
     var isSyncOn: Bool {
         didSet { defaults.set(isSyncOn, forKey: Key.isSyncOn) }
     }
@@ -91,6 +95,7 @@ final class AppSettings {
         static let ignoredApps = "ignoredApps"
         static let recordsOtherDevices = "recordsOtherDevices"
         static let recognizesText = "recognizesText"
+        static let isRecognizesTextPending = "isRecognizesTextPending"
         static let isSyncOn = "isSyncOn"
         static let syncedHistoryID = "syncedHistoryID"
         static let isCloudDeletionPending = "isCloudDeletionPending"
@@ -111,6 +116,7 @@ final class AppSettings {
         )
         recordsOtherDevices = defaults.object(forKey: Key.recordsOtherDevices) as? Bool ?? true
         recognizesText = defaults.object(forKey: Key.recognizesText) as? Bool ?? true
+        isRecognizesTextPending = defaults.bool(forKey: Key.isRecognizesTextPending)
         isSyncOn = defaults.bool(forKey: Key.isSyncOn)
         syncedHistoryID = defaults.string(forKey: Key.syncedHistoryID).flatMap(UUID.init)
         isCloudDeletionPending = defaults.bool(forKey: Key.isCloudDeletionPending)

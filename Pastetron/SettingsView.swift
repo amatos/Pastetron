@@ -37,9 +37,10 @@ struct SettingsView: View {
                 #endif
                 Toggle("Record copies from other devices", isOn: $settings.recordsOtherDevices)
                     .help("Universal Clipboard brings copies from your iPhone, iPad and other Mac computers.")
-                Toggle(isOn: Binding(get: { settings.recognizesText }, set: { store.setRecognizesText($0) })) {
+                Toggle(isOn: recognizesText) {
                     Text("Recognize text in images")
                     Text("Lets you find images by the text they show. Turning this off deletes the recognized text.")
+                    if sync.isOn { Text("This applies to all your synced Mac computers.") }
                 }
             }
             IgnoredAppsSection(settings: settings)
@@ -47,6 +48,10 @@ struct SettingsView: View {
         .formStyle(.grouped)
         .frame(width: 460)
         .frame(minHeight: 460)
+    }
+
+    private var recognizesText: Binding<Bool> {
+        Binding(get: { settings.recognizesText }, set: { sync.changeRecognizesText(to: $0) })
     }
 }
 

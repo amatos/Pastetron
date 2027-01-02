@@ -8,6 +8,8 @@ struct CloudState: Equatable {
     var historyID: UUID
     /// Nil if history was deleted from iCloud and no Mac has turned sync on since.
     var limits: HistoryLimits?
+    /// Whether the Macs recognize text in images. `saveState` leaves this as it is in iCloud.
+    var recognizesText = true
 }
 
 /// Pastetron's data in iCloud.
@@ -17,6 +19,8 @@ protocol CloudStore {
     /// Returns nil only if iCloud answered that there is nothing. Not being able to ask is an error.
     func loadState() async throws -> CloudState?
     func saveState(_ state: CloudState) async throws
+    /// Separate from `saveState`, so that it can't undo what another Mac changed in the meantime.
+    func saveRecognizesText(_ isOn: Bool) async throws
     /// Creates the place for a history, if there is none yet.
     func createHistory(_ id: UUID) async throws
     /// Deletes every history, except for one that is still in use according to the state.
@@ -56,6 +60,7 @@ struct CloudKitStore: CloudStore {
         static let historyID = "historyID"
         static let days = "days"
         static let size = "size"
+        static let recognizesText = "recognizesText"
     }
 
     private let container: CKContainer
@@ -76,7 +81,9 @@ struct CloudKitStore: CloudStore {
         if let days = record[Field.days] as? Int, let size = record[Field.size] as? Int {
             limits = HistoryLimits(days: days, size: size)
         }
-        return CloudState(historyID: id, limits: limits)
+        // Missing if no Mac has changed it yet.
+        let recognizesText = record[Field.recognizesText] as? Int != 0
+        return CloudState(historyID: id, limits: limits, recognizesText: recognizesText)
     }
 
     func saveState(_ state: CloudState) async throws {
@@ -91,6 +98,13 @@ struct CloudKitStore: CloudStore {
         record[Field.days] = state.limits?.days
         record[Field.size] = state.limits?.size
         // Fails if another Mac saved in the meantime, so that no change is lost without notice.
+        _ = try await database.save(record)
+    }
+
+    func saveRecognizesText(_ isOn: Bool) async throws {
+        // The caller has just loaded the state, so without one, history was deleted in the meantime.
+        guard let record = try await stateRecord() else { return }
+        record[Field.recognizesText] = isOn ? 1 : 0
         _ = try await database.save(record)
     }
 

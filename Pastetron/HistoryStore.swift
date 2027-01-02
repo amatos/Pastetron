@@ -27,7 +27,7 @@ final class HistoryStore {
     @ObservationIgnored private var isConfirmingLimits = false
     /// The last item that the user removed, only in memory because it can be sensitive.
     @ObservationIgnored private var removed:
-        (content: CapturedContent, source: ItemSource?, copiedAt: Date, recognizesText: Bool)?
+        (content: CapturedContent, source: ItemSource?, copiedAt: Date, choice: RecognitionChoice?)?
     @ObservationIgnored private(set) var forgetTask: Task<Void, Never>?
     @ObservationIgnored private let undoLifetime: Duration
     @ObservationIgnored let settings: AppSettings
@@ -61,7 +61,7 @@ final class HistoryStore {
     /// Removes an item for the user, who can undo this for a short time.
     func remove(_ item: ClipboardItem) {
         forgetRemoved()
-        removed = (item.content, item.source, item.copiedAt, item.recognizesText)
+        removed = (item.content, item.source, item.copiedAt, item.recognitionChoice)
         forgetTask = Task { [weak self, undoLifetime] in
             try? await Task.sleep(for: undoLifetime)
             if !Task.isCancelled { self?.forgetRemoved() }
@@ -82,12 +82,12 @@ final class HistoryStore {
                 item.source = removed.source
                 item.needsUpload = true
             }
-            if !removed.recognizesText { turnTextRecognitionOff(for: item) }
+            adopt(removed.choice, for: item)
         } else {
             let item = ClipboardItem(
                 content: removed.content, sourceApp: removed.source?.app, copiedAt: removed.copiedAt)
             item.source = removed.source
-            item.recognizesText = removed.recognizesText
+            item.adopt(removed.choice)
             context.insert(item)
         }
         save()
@@ -185,14 +185,15 @@ final class HistoryStore {
             kept.source = latest.source
             kept.needsUpload = true
         }
-        if duplicates.contains(where: { !$0.recognizesText }) { turnTextRecognitionOff(for: kept) }
+        for duplicate in duplicates { adopt(duplicate.recognitionChoice, for: kept) }
         for duplicate in duplicates where duplicate != kept { delete(duplicate, at: duplicate.copiedAt) }
         return kept
     }
 
-    private func turnTextRecognitionOff(for item: ClipboardItem) {
-        item.recognizesText = false
-        item.recognizedText = nil
+    private func adopt(_ choice: RecognitionChoice?, for item: ClipboardItem) {
+        let old = item.recognitionChoice
+        item.adopt(choice)
+        if item.recognitionChoice != old { item.needsUpload = true }
     }
 
     private func delete(_ items: [ClipboardItem]) {
@@ -257,7 +258,7 @@ final class HistoryStore {
         }
     }
 
-    private func save() {
+    func save() {
         changeCount += 1
         saveQuietly()
         onChange()

@@ -44,6 +44,8 @@ enum HistoryRecord {
         static let preview = "preview"
         static let imageWidth = "imageWidth"
         static let imageHeight = "imageHeight"
+        static let recognizesText = "recognizesText"
+        static let recognizesTextChangedAt = "recognizesTextChangedAt"
         static let text = "text"
         static let url = "url"
         static let rtf = "rtf"
@@ -52,8 +54,10 @@ enum HistoryRecord {
         static let content = [text, url, rtf, html, image]
         /// Everything a deleted item must not keep, apart from its files.
         static let cleared =
-            [copiedAt, sourceApp, sourceAppName, sourceAppColor, imageType, size, preview, imageWidth, imageHeight]
-            + content
+            [
+                copiedAt, sourceApp, sourceAppName, sourceAppColor, imageType, size, preview, imageWidth, imageHeight,
+                recognizesText, recognizesTextChangedAt,
+            ] + content
 
         static let largeContent = [image, file(image), file(rtf), file(html)]
 
@@ -76,6 +80,9 @@ enum HistoryRecord {
         values[Field.sourceApp] = item.source?.app
         values[Field.sourceAppName] = item.source?.name
         values[Field.sourceAppColor] = item.source?.color
+        let choice = item.recognitionChoice
+        values[Field.recognizesText] = choice.map { $0.isOn ? 1 : 0 }
+        values[Field.recognizesTextChangedAt] = choice?.changedAt.timeIntervalSinceReferenceDate
         values[Field.deletedAt] = nil as Double?
         guard !item.isContentInCloud else { return record }
         let content = item.content
@@ -119,6 +126,15 @@ enum HistoryRecord {
                 app: $0, name: values[Field.sourceAppName] as? String, color: values[Field.sourceAppColor] as? Int)
         }
         return .copied(Date(timeIntervalSinceReferenceDate: seconds), source: source)
+    }
+
+    /// Returns nil if the user never made a choice for this item.
+    static func recognitionChoice(in record: CKRecord) -> RecognitionChoice? {
+        let values = record.encryptedValues
+        guard let isOn = values[Field.recognizesText] as? Int,
+            let seconds = values[Field.recognizesTextChangedAt] as? Double
+        else { return nil }
+        return RecognitionChoice(isOn: isOn != 0, changedAt: Date(timeIntervalSinceReferenceDate: seconds))
     }
 
     static func details(of record: CKRecord) -> Details {

@@ -38,7 +38,7 @@ extension HistoryStore {
         if !settings.recognizesText { forgetRecognizedText() }
     }
 
-    /// For all images. Turning this off doesn't change the choice made for each image.
+    /// For all images on this Mac. Turning this off doesn't change the choice made for each image.
     func setRecognizesText(_ isOn: Bool) {
         settings.recognizesText = isOn
         if !isOn { forgetRecognizedText() }
@@ -47,9 +47,11 @@ extension HistoryStore {
     }
 
     func setRecognizesText(_ isOn: Bool, of item: ClipboardItem) {
-        item.recognizesText = isOn
-        if !isOn { item.recognizedText = nil }
-        saveRecognition()
+        // Later than the previous choice, even if that came from a Mac whose clock is ahead.
+        let previous = item.recognizesTextChangedAt ?? .distantPast
+        item.adopt(RecognitionChoice(isOn: isOn, changedAt: max(.now, previous.addingTimeInterval(0.001))))
+        item.needsUpload = true
+        save()
     }
 
     private func forgetRecognizedText() {

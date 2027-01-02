@@ -17,7 +17,7 @@ PasteTron has no ads, analytics or tracking. We can't see your history, and we n
 ## Where your data is stored
 
 - **Free version:** your data stays on your device only.
-- **Paid version:** your data stays on your device unless you choose to turn on iCloud sync. PasteTron then stores your history and its size and time limits in your own private iCloud account, for your use only, to keep your devices in sync. The iPhone and iPad app shows this synced history, and sends entries that you add there to iCloud.
+- **Paid version:** your data stays on your device unless you choose to turn on iCloud sync. PasteTron then stores your history, its size and time limits, and whether to recognize text in images in your own private iCloud account, for your use only, to keep your devices in sync. The iPhone and iPad app shows this synced history, and sends entries that you add there to iCloud.
 
 iCloud sync is the only reason PasteTron sends your clipboard history off your device. Apple runs iCloud, and handles the data there under [Apple's privacy policy](https://www.apple.com/legal/privacy/).
 

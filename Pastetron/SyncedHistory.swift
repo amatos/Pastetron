@@ -157,7 +157,9 @@ final class SyncedHistory {
             item.cloudRecord = metadata
             if case .copied(let date, _) = change {
                 item.isContentInCloud = true
-                if item.copiedAt == date { item.needsUpload = false }
+                if item.copiedAt == date, item.recognitionChoice == HistoryRecord.recognitionChoice(in: record) {
+                    item.needsUpload = false
+                }
             }
         } else if let deletion = try? deletion(id) {
             deletion.cloudRecord = metadata
@@ -213,11 +215,15 @@ final class SyncedHistory {
             if let item {
                 item.cloudRecord = metadata
                 item.isContentInCloud = true
-                item.needsUpload = item.copiedAt > date
-                if !item.needsUpload {
+                let isNewer = item.copiedAt > date
+                if !isNewer {
                     item.copiedAt = date
                     item.source = source
                 }
+                // Independent of the copy, so that neither change undoes the other.
+                let choice = HistoryRecord.recognitionChoice(in: record)
+                item.adopt(choice)
+                item.needsUpload = isNewer || item.recognitionChoice != choice
             } else if let deletion, deletion.date >= date {
                 deletion.cloudRecord = metadata
                 deletion.needsUpload = true
@@ -230,6 +236,7 @@ final class SyncedHistory {
                 }
                 let item = ClipboardItem(content: content, sourceApp: source?.app, copiedAt: date)
                 item.source = source
+                item.adopt(HistoryRecord.recognitionChoice(in: record))
                 let details = HistoryRecord.details(of: record)
                 item.preview = details.preview
                 item.imageWidth = details.imageWidth
