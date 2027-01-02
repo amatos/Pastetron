@@ -89,8 +89,11 @@ each version changed since v0.6.1. When a decision changes, update it here.
     - In the search field, the up and down arrows move the selection and Return copies the selected
       item. Delete edits the search text.
     - Content types are found by their full name only, such as "image".
-    - Images are not found by the text they show
+    - On the Mac, images are also found by the text they show. Vision recognizes it in the background, once
+      for each image, including those already in history. The text stays on that Mac
       ([issue #19](https://github.com/amatos/Pastetron/issues/19)).
+    - A checkbox on each image and a setting for all images turn this off, which deletes the recognized text.
+      An image needs both to be on. The setting doesn't change the checkboxes.
 13. **Paste into app.** On hold, and not part of any version. Choosing an item would paste it into the
     app the user was in. macOS allows this only with a permission that gives full control of the Mac
     ([issue #21](https://github.com/amatos/Pastetron/issues/21)).

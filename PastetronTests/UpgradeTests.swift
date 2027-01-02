@@ -83,6 +83,7 @@ struct UpgradeTests {
         #expect(!item.needsUpload && item.isContentInCloud)
         #expect(item.cloudRecord == Data("record".utf8))
         #expect(item.preview == nil && item.imageWidth == nil && item.imageHeight == nil)
+        #expect(item.recognizesText && item.recognizedText == nil)
         #expect(try context.fetch(FetchDescriptor<ItemDeletion>()).map(\.syncID) == ["deleted"])
         #expect(try context.fetch(FetchDescriptor<SyncProgress>()).map(\.hasFetched) == [true])
     }

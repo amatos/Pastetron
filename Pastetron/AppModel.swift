@@ -43,6 +43,17 @@ final class AppModel {
                 try? await Task.sleep(for: .seconds(60), tolerance: .seconds(10))
             }
         }
+        // Its own low priority, because this can take a while for a long history.
+        Task(priority: .utility) { [store] in
+            var checkedChange: Int?
+            while true {
+                if checkedChange != store.changeCount {
+                    checkedChange = store.changeCount
+                    await store.recognizeText()
+                }
+                try? await Task.sleep(for: .seconds(1), tolerance: .milliseconds(500))
+            }
+        }
         Task { [sync] in
             while true {
                 await sync.checkIfDue()

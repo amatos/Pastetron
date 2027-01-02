@@ -9,7 +9,7 @@ An open source clipboard manager for macOS. It lives in the menu bar, the Dock o
 ## Features
 
 - Local history of copied text, rich text, links, colors and images, without duplicates
-- Search, and a global shortcut to open the history
+- Search, also for the text in images, and a global shortcut to open the history
 - Remove single items, bring the last one back with Command-Z for up to a minute, or clear the whole history in Settings
 - A side panel or a standalone window, whichever you prefer
 - An icon in the menu bar, which is the default, in the Dock, or in both

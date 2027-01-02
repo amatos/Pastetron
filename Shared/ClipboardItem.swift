@@ -34,6 +34,10 @@ final class ClipboardItem {
     @Attribute(.externalStorage) var preview: Data?
     var imageWidth: Int?
     var imageHeight: Int?
+    /// Whether the image may be searched by the text it shows.
+    var recognizesText: Bool = true
+    /// The text that the image shows, empty if there is none, and nil if it was not recognized.
+    var recognizedText: String?
     var copiedAt: Date = Date.distantPast
     /// Whether iCloud does not have the latest change yet. It is saved together with the change, so that
     /// nothing is forgotten if Pastetron quits before the upload.

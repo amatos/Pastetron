@@ -1,6 +1,6 @@
 import Foundation
 
-/// Finds history items by their text, link, source app or content type, ignoring case and accents.
+/// Finds history items by their text, the text in images, link, source app or content type, ignoring case and accents.
 struct HistorySearch {
     private let query: String
     /// Reading an item's type can load its formatting from disk, so it is only read for a type name.
@@ -25,6 +25,7 @@ struct HistorySearch {
             (item.sourceApp.flatMap { installedApps[$0] } ?? item.sourceAppName).map(contains) ?? false
                 || isTypeQuery && Self.isSameName(item.typeName, query)
                 || contains(item.text)
+                || item.recognizedText.map(contains) ?? false
                 || item.urlString.map(contains) ?? false
         }
     }

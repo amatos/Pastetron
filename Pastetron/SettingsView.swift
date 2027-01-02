@@ -37,6 +37,10 @@ struct SettingsView: View {
                 #endif
                 Toggle("Record copies from other devices", isOn: $settings.recordsOtherDevices)
                     .help("Universal Clipboard brings copies from your iPhone, iPad and other Mac computers.")
+                Toggle(isOn: Binding(get: { settings.recognizesText }, set: { store.setRecognizesText($0) })) {
+                    Text("Recognize text in images")
+                    Text("Lets you find images by the text they show. Turning this off deletes the recognized text.")
+                }
             }
             IgnoredAppsSection(settings: settings)
         }
