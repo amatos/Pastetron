@@ -89,6 +89,14 @@ final class ClipboardItem {
         recognizesTextChangedAt.map { RecognitionChoice(isOn: recognizesText, changedAt: $0) }
     }
 
+    /// Stores what the user chose on this device.
+    func chooseTextRecognition(_ isOn: Bool) {
+        // Later than the previous choice, even if that came from a device whose clock is ahead.
+        let previous = recognizesTextChangedAt ?? .distantPast
+        adopt(RecognitionChoice(isOn: isOn, changedAt: max(.now, previous.addingTimeInterval(0.001))))
+        needsUpload = true
+    }
+
     /// Takes over a choice that was made elsewhere if it is newer, or if it is as new and turns recognition off.
     func adopt(_ choice: RecognitionChoice?) {
         guard let choice else { return }

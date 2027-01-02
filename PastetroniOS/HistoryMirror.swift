@@ -190,8 +190,8 @@ final class HistoryMirror {
                 do { areDeletionsSent = .success(try await sendDeletions(in: zone, to: cloud)) } catch {
                     areDeletionsSent = .failure(error)
                 }
-                let areEntriesSent = try await sendEntries(in: zone, to: cloud)
-                if try areDeletionsSent.get(), areEntriesSent { break }
+                let areItemsSent = try await sendItems(in: zone, to: cloud)
+                if try areDeletionsSent.get(), areItemsSent { break }
             }
         } catch let error as CKError where [.zoneNotFound, .userDeletedZone].contains(error.code) {
             // Deleted a moment ago, or a Mac that turns sync on has not created it yet. The next
@@ -233,11 +233,13 @@ final class HistoryMirror {
                 // The content of an item never changes.
                 existing.copiedAt = date
                 existing.source = source
-                existing.adopt(HistoryRecord.recognitionChoice(in: record))
+                let choice = HistoryRecord.recognitionChoice(in: record)
+                existing.adopt(choice)
                 existing.cloudRecord = HistoryRecord.metadata(of: record)
                 // If it is an entry from this device, iCloud has it.
                 existing.isContentInCloud = true
-                existing.needsUpload = false
+                // A later choice on this device still has to be sent.
+                existing.needsUpload = existing.recognitionChoice != choice
                 return
             }
             if let deletion {
@@ -296,7 +298,7 @@ final class HistoryMirror {
     func erase(_ progress: MirrorProgress) throws {
         progress.lostEntryCount += try context.fetchCount(Self.waitingEntries)
         try startOver(progress)
-        try context.fetch(Self.waitingEntries).forEach(context.delete)
+        try context.fetch(Self.unsentItems).forEach(context.delete)
         try context.fetch(FetchDescriptor<ItemDeletion>()).forEach(context.delete)
         progress.historyID = nil
         progress.limits = nil

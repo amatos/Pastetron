@@ -4,10 +4,25 @@ struct HistoryRow: View {
     let item: ClipboardItem
     /// How much of the item has been downloaded, from 0 to 1, or nil if no download is under way.
     var download: Double?
+    let onCopy: () -> Void
+    let onRecognizesTextChange: (Bool) -> Void
 
     @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
+        VStack(spacing: 0) {
+            Button(action: onCopy) { content }
+                .buttonStyle(.plain)
+                .accessibilityHint("Copies this item")
+            // Controls inside a button can't be used on their own.
+            if item.imageType != nil { imageDetails }
+        }
+        .background(Color(.secondarySystemBackground))
+        .clipShape(.rect(cornerRadius: 10))
+        .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(Color(.separator)) }
+    }
+
+    private var content: some View {
         VStack(alignment: .leading, spacing: 0) {
             header
             if item.imageType != nil {
@@ -21,7 +36,7 @@ struct HistoryRow: View {
                 .padding(.horizontal, 12)
                 .padding(.vertical, 8)
             }
-            if item.needsUpload {
+            if item.needsUpload, !item.isContentInCloud {
                 Label("Waiting to be sent", systemImage: "icloud.and.arrow.up")
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -36,10 +51,26 @@ struct HistoryRow: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(.secondarySystemBackground))
-        .clipShape(.rect(cornerRadius: 10))
-        .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(Color(.separator)) }
+        .contentShape(.rect)
         .accessibilityElement(children: .combine)
+    }
+
+    private var imageDetails: some View {
+        HStack {
+            if let width = item.imageWidth, let height = item.imageHeight {
+                Text(verbatim: "\(width) × \(height)")
+                    .foregroundStyle(.secondary)
+                    .accessibilityLabel("\(width) by \(height) pixels")
+            }
+            Spacer()
+            Toggle(
+                "Searchable text",
+                isOn: Binding(get: { item.recognizesText }, set: { onRecognizesTextChange($0) })
+            )
+            .toggleStyle(CheckboxStyle())
+        }
+        .font(.caption)
+        .padding(.horizontal, 12)
     }
 
     private var header: some View {
@@ -73,37 +104,49 @@ struct HistoryRow: View {
     }
 }
 
+/// iOS has no checkbox of its own, and a switch would stand out more than the image.
+private struct CheckboxStyle: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Button {
+            configuration.isOn.toggle()
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: configuration.isOn ? "checkmark.square.fill" : "square")
+                    .imageScale(.large)
+                    .foregroundStyle(.tint)
+                configuration.label
+            }
+            // The smallest size that is easy to tap.
+            .frame(minHeight: 44)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityRepresentation { Toggle(isOn: configuration.$isOn) { configuration.label } }
+    }
+}
+
 private struct ImagePreview: View {
     let item: ClipboardItem
 
     @State private var image: UIImage?
 
     var body: some View {
-        VStack(spacing: 0) {
-            Group {
-                if let image {
-                    Image(uiImage: image)
-                        .resizable()
-                        .scaledToFit()
-                        .clipShape(.rect(cornerRadius: 4))
-                } else {
-                    Image(systemName: "photo").font(.largeTitle).foregroundStyle(.secondary)
-                }
-            }
-            // The height is fixed so that rows don't jump when their preview appears.
-            .frame(height: 120)
-            .padding(.vertical, 8)
-            .frame(maxWidth: .infinity)
-            .background { if image != nil { Checkerboard() } }
-            .accessibilityHidden(true)
-            if let width = item.imageWidth, let height = item.imageHeight {
-                Text(verbatim: "\(width) × \(height)")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .padding(.vertical, 4)
-                    .accessibilityLabel("\(width) by \(height) pixels")
+        Group {
+            if let image {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFit()
+                    .clipShape(.rect(cornerRadius: 4))
+            } else {
+                Image(systemName: "photo").font(.largeTitle).foregroundStyle(.secondary)
             }
         }
+        // The height is fixed so that rows don't jump when their preview appears.
+        .frame(height: 120)
+        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity)
+        .background { if image != nil { Checkerboard() } }
+        .accessibilityHidden(true)
         .task {
             guard let preview = item.preview.flatMap(UIImage.init) else { return }
             image = await preview.byPreparingForDisplay()

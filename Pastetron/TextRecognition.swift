@@ -62,10 +62,7 @@ extension HistoryStore {
     }
 
     func setRecognizesText(_ isOn: Bool, of item: ClipboardItem) {
-        // Later than the previous choice, even if that came from a Mac whose clock is ahead.
-        let previous = item.recognizesTextChangedAt ?? .distantPast
-        item.adopt(RecognitionChoice(isOn: isOn, changedAt: max(.now, previous.addingTimeInterval(0.001))))
-        item.needsUpload = true
+        item.chooseTextRecognition(isOn)
         save()
     }
 

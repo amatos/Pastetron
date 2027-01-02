@@ -166,6 +166,102 @@ struct HistoryChangesTests {
         #expect(reopened.copyOptions[.localOnly] as? Bool == true)
     }
 
+    // MARK: Text recognition
+
+    @Test func aChoiceReachesICloudWithoutTheContent() async throws {
+        let (onMac, item) = try await fetched(Self.image)
+        try mirror.setRecognizesText(false, of: item)
+        await mirror.refresh()
+        let record = try #require(cloud.sent.first)
+        #expect(HistoryRecord.recognitionChoice(in: record) == item.recognitionChoice)
+        #expect(HistoryRecord.change(in: record) == .copied(onMac.copiedAt, source: nil))
+        // Otherwise the image, which is not on this device, would disappear from iCloud.
+        #expect(!record.encryptedValues.changedKeys().contains { ["image", "imageType", "size"].contains($0) })
+        #expect(!record.changedKeys().contains("imageFile"))
+        #expect(!item.recognizesText && !item.needsUpload)
+
+        await mirror.refresh()
+        #expect(cloud.sent.count == 1)
+    }
+
+    @Test func aChoiceWithoutAConnectionSurvivesARestartAndIsNoLostEntry() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let onMac = ClipboardItem(content: Self.image, sourceApp: nil, copiedAt: .now)
+        try cloud.save(onMac)
+        var mirror = try HistoryMirror(container: MirrorDatabase.open(in: folder), cloud: cloud)
+        try mirror.start()
+        await mirror.refresh()
+        cloud.isOffline = true
+        try mirror.setRecognizesText(false, of: try #require(try mirror.item(onMac.syncID!)))
+        await mirror.refresh()
+
+        mirror = try HistoryMirror(container: MirrorDatabase.open(in: folder), cloud: cloud)
+        #expect(try mirror.item(onMac.syncID!)?.recognizesText == false)
+        cloud.isOffline = false
+        await mirror.refresh()
+        #expect(cloud.sent.count == 1)
+
+        cloud.isOffline = true
+        try mirror.setRecognizesText(true, of: try #require(try mirror.item(onMac.syncID!)))
+        await mirror.refresh()
+        cloud.isOffline = false
+        cloud.state?.limits = nil
+        await mirror.refresh()
+        #expect(try mirror.context.fetchCount(FetchDescriptor<ClipboardItem>()) == 0)
+        #expect(mirror.lostEntryCount == 0)
+    }
+
+    /// A Mac copies the image again and makes its own choice, before or after the one on this device.
+    @Test(arguments: [true, false])
+    func theLatestChoiceWins(isMacLater: Bool) async throws {
+        let (onMac, item) = try await fetched(Self.image)
+        try mirror.setRecognizesText(isMacLater, of: item)
+        onMac.copiedAt = .now
+        onMac.adopt(
+            RecognitionChoice(isOn: !isMacLater, changedAt: .now.addingTimeInterval(isMacLater ? 60 : -60)))
+        cloud.beforeSend = { try? cloud.save(onMac) }
+        await mirror.refresh()
+        #expect(!item.recognizesText && !item.needsUpload)
+        #expect(item.copiedAt == onMac.copiedAt)
+        #expect(cloud.sent.count == (isMacLater ? 0 : 1))
+        #expect(mirror.status == .upToDate)
+    }
+
+    @Test func aChoiceDuringAnUploadIsSentAfterwards() async throws {
+        let item = try await fetched(Self.image).here
+        try mirror.setRecognizesText(false, of: item)
+        cloud.beforeSend = { try? mirror.setRecognizesText(true, of: item) }
+        await mirror.refresh()
+        #expect(item.needsUpload)
+        await mirror.refresh()
+        #expect(!item.needsUpload)
+        #expect(cloud.sent.map { HistoryRecord.recognitionChoice(in: $0)?.isOn } == [false, true])
+    }
+
+    @Test func aChoiceForAnItemThatIsGoneDoesNotKeepIt() async throws {
+        let (onMac, item) = try await fetched(Self.image)
+        try mirror.setRecognizesText(false, of: item)
+        // The device fetches everything again, which doesn't tell what was removed.
+        cloud.forget(onMac)
+        cloud.changesError = CKError(.changeTokenExpired)
+        cloud.refused = [onMac.syncID!: CKError(.unknownItem)]
+        await mirror.refresh()
+        #expect(try items().isEmpty)
+        #expect(mirror.status == .upToDate)
+    }
+
+    @Test func anImageCanBeAddedWithoutTextRecognition() async throws {
+        await mirror.refresh()
+        let picture = UIGraphicsImageRenderer(size: CGSize(width: 10, height: 10)).image { _ in }
+        let data = try #require(picture.pngData())
+        try await mirror.add(
+            CapturedContent(image: CapturedImage(data: data, type: "public.png")), recognizesText: false)
+        await mirror.refresh()
+        // Part of the first upload, so that no Mac can recognize it before.
+        #expect(cloud.sent.map { HistoryRecord.recognitionChoice(in: $0)?.isOn } == [false])
+    }
+
     // MARK: Removing
 
     @Test func aRemovedItemLeavesICloudWithoutItsContent() async throws {

@@ -66,6 +66,20 @@ extension HistoryMirror {
         try save()
     }
 
+    // MARK: Text recognition
+
+    /// Whether the Macs may recognize the text in this image. Without a connection, they hear about it later.
+    func setRecognizesText(_ isOn: Bool, of item: ClipboardItem) throws {
+        item.chooseTextRecognition(isOn)
+        do {
+            try save()
+        } catch {
+            context.rollback()
+            throw error
+        }
+        sendSoon()
+    }
+
     // MARK: Removing
 
     /// Removes the item from all devices. Without a connection, the others hear about it later.
@@ -85,8 +99,8 @@ extension HistoryMirror {
     /// Asks iOS for a little more time to send what is waiting when the user leaves the app.
     func sendBeforeSuspension() async {
         let deletions = FetchDescriptor<ItemDeletion>(predicate: #Predicate { $0.needsUpload })
-        guard hasStarted, let entryCount = try? context.fetchCount(Self.waitingEntries),
-            let deletionCount = try? context.fetchCount(deletions), entryCount + deletionCount > 0
+        guard hasStarted, let itemCount = try? context.fetchCount(Self.unsentItems),
+            let deletionCount = try? context.fetchCount(deletions), itemCount + deletionCount > 0
         else { return }
         let sending = refreshTask()
         let time = UIApplication.shared.beginBackgroundTask { sending.cancel() }
