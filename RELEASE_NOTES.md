@@ -1,5 +1,24 @@
 # Release notes
 
+## PasteTron 0.8.5
+
+### Changed
+
+- **Clearing history in the free version only affects this Mac.** If iCloud sync was on in the App Store release, "Clear Local History" keeps the items in iCloud and on your other devices. They come back to this Mac when you open the App Store release again. Deleting history from iCloud requires the App Store release.
+
+### Improved
+
+- **The button for clearing history says what it clears.** In the App Store release, it is "Clear History on All Devices" while sync is on, and "Clear Local History" while it is off.
+- **More short color codes are recognized.** Codes with three equal digits, such as `#000` and `#333`, now show a swatch. Codes such as `#123` still count as text, because they are often issue numbers.
+
+### Fixed
+
+- **Clearing history on all devices no longer misses items.** The button is off until everything from iCloud has arrived on this Mac. Before, items that arrived later came back on all devices.
+
+### Requirements
+
+macOS 26 or later
+
 ## PasteTron 0.8.4
 
 ### Improved
