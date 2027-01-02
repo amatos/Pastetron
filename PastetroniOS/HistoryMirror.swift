@@ -233,6 +233,7 @@ final class HistoryMirror {
                 // The content of an item never changes.
                 existing.copiedAt = date
                 existing.source = source
+                existing.adopt(HistoryRecord.recognitionChoice(in: record))
                 existing.cloudRecord = HistoryRecord.metadata(of: record)
                 // If it is an entry from this device, iCloud has it.
                 existing.isContentInCloud = true
@@ -257,6 +258,7 @@ final class HistoryMirror {
             let item = ClipboardItem(content: content, sourceApp: nil, copiedAt: date)
             item.syncID = id
             item.source = source
+            item.adopt(HistoryRecord.recognitionChoice(in: record))
             // The size in iCloud includes what was left out. Zero means that it is unknown.
             item.size = details.size ?? 0
             item.imageType = details.imageType

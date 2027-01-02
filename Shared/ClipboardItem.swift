@@ -10,6 +10,12 @@ struct ItemSource: Equatable {
     var color: Int?
 }
 
+/// Whether an image may be searched by the text it shows, and when the user decided that.
+struct RecognitionChoice: Equatable {
+    var isOn: Bool
+    var changedAt: Date
+}
+
 /// One history entry. New properties need a default value, so that existing history can still be opened.
 /// `HistoryRecord` decides what is stored in iCloud.
 @Model
@@ -34,6 +40,12 @@ final class ClipboardItem {
     @Attribute(.externalStorage) var preview: Data?
     var imageWidth: Int?
     var imageHeight: Int?
+    /// Whether the image may be searched by the text it shows.
+    var recognizesText: Bool = true
+    /// Nil if the user never changed it.
+    var recognizesTextChangedAt: Date?
+    /// The text that the image shows, empty if there is none, and nil if it was not recognized.
+    var recognizedText: String?
     var copiedAt: Date = Date.distantPast
     /// Whether iCloud does not have the latest change yet. It is saved together with the change, so that
     /// nothing is forgotten if Pastetron quits before the upload.
@@ -70,6 +82,22 @@ final class ClipboardItem {
             sourceAppName = newValue?.name
             sourceAppColor = newValue?.color
         }
+    }
+
+    /// Nil if the user never made one. The text is then recognized.
+    var recognitionChoice: RecognitionChoice? {
+        recognizesTextChangedAt.map { RecognitionChoice(isOn: recognizesText, changedAt: $0) }
+    }
+
+    /// Takes over a choice that was made elsewhere if it is newer, or if it is as new and turns recognition off.
+    func adopt(_ choice: RecognitionChoice?) {
+        guard let choice else { return }
+        if let own = recognitionChoice {
+            guard choice.changedAt > own.changedAt || choice.changedAt == own.changedAt && !choice.isOn else { return }
+        }
+        recognizesText = choice.isOn
+        recognizesTextChangedAt = choice.changedAt
+        if !choice.isOn { recognizedText = nil }
     }
 
     /// The color, if the whole text is a color code. It is worked out from the text on each device, not synced.

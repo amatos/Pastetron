@@ -17,6 +17,7 @@ struct AppSettingsTests {
         #expect(settings.ignoredApps == AppSettings.defaultIgnoredApps)
         #expect(settings.historyLimits == HistoryLimits(days: 1, size: 250_000_000))
         #expect(settings.recordsOtherDevices)
+        #expect(settings.recognizesText)
         #expect(!settings.isSyncOn)
         #expect(settings.syncedHistoryID == nil)
     }
@@ -36,6 +37,7 @@ struct AppSettingsTests {
         settings.panelEdge = .left
         settings.historyLimits = HistoryLimits(days: 90, size: 500_000_000)
         settings.recordsOtherDevices = false
+        settings.recognizesText = false
         settings.isSyncOn = true
         let historyID = UUID()
         settings.syncedHistoryID = historyID
@@ -53,6 +55,7 @@ struct AppSettingsTests {
         #expect(reloaded.panelEdge == .left)
         #expect(reloaded.historyLimits == HistoryLimits(days: 90, size: 500_000_000))
         #expect(!reloaded.recordsOtherDevices)
+        #expect(!reloaded.recognizesText)
         #expect(reloaded.isSyncOn)
         #expect(reloaded.syncedHistoryID == historyID)
         #expect(reloaded.ignoredApps == ["com.example.app"])

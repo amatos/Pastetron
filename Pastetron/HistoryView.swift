@@ -98,7 +98,7 @@ private struct HistoryList: View {
             ScrollViewReader { scroller in
                 List(items, selection: Binding(get: { selection }, set: { state.selection = $0 })) { item in
                     HistoryRow(
-                        item: item, isSelected: item.id == selection,
+                        item: item, store: store, isSelected: item.id == selection,
                         shortcutDigit: isCommandHeld ? shortcutDigit(of: item) : nil
                     )
                     .listRowSeparator(.hidden)
@@ -110,6 +110,7 @@ private struct HistoryList: View {
                 .contextMenu(forSelectionType: ClipboardItem.ID.self) { ids in
                     if let item = item(in: ids) {
                         Button("Copy") { choose(item) }
+                        if item.imageType != nil { RecognizesTextToggle(item: item, store: store) }
                         Button("Remove", role: .destructive) { remove(item) }
                     }
                 } primaryAction: { ids in
@@ -237,6 +238,7 @@ private struct HistoryList: View {
 
 private struct HistoryRow: View {
     let item: ClipboardItem
+    let store: HistoryStore
     let isSelected: Bool
     /// The digit that copies this item, while the Command key is held.
     let shortcutDigit: Int?
@@ -245,7 +247,7 @@ private struct HistoryRow: View {
         VStack(alignment: .leading, spacing: 0) {
             header
             if item.imageType != nil {
-                ImagePreview(item: item)
+                ImagePreview(item: item, store: store)
             } else {
                 TextPreview(item: item)
                     .padding(.horizontal, 8)
@@ -334,8 +336,24 @@ private struct TextPreview: View {
     }
 }
 
+/// Whether search finds an image by the text it shows.
+private struct RecognizesTextToggle: View {
+    let item: ClipboardItem
+    let store: HistoryStore
+
+    var body: some View {
+        Toggle(
+            "Searchable text",
+            isOn: Binding(get: { item.recognizesText }, set: { store.setRecognizesText($0, of: item) })
+        )
+        // The choice stays, but has no effect while text recognition is off in the settings.
+        .disabled(!store.settings.recognizesText)
+    }
+}
+
 private struct ImagePreview: View {
     let item: ClipboardItem
+    let store: HistoryStore
     @State private var thumbnail: Thumbnail?
 
     var body: some View {
@@ -358,11 +376,20 @@ private struct ImagePreview: View {
             .padding(.vertical, 6)
             .frame(maxWidth: .infinity)
             .background(Checkerboard())
-            Text(verbatim: thumbnail.map { "\($0.width) × \($0.height)" } ?? "")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .frame(height: 18)
-                .accessibilityHidden(true)
+            HStack {
+                Text(verbatim: thumbnail.map { "\($0.width) × \($0.height)" } ?? "")
+                    .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+                Spacer()
+                RecognizesTextToggle(item: item, store: store)
+                    .toggleStyle(.checkbox)
+                    .controlSize(.mini)
+            }
+            .font(.caption)
+            .padding(.horizontal, 8)
+            .frame(height: 18)
+            // The border of a selected item covers this part.
+            .padding(.bottom, 3)
         }
         .task {
             if let data = item.imageData { thumbnail = await Thumbnail.make(from: data) }

@@ -117,6 +117,19 @@ struct HistoryMirrorTests {
         #expect(cloud.requests == [nil, Data("2".utf8), Data("3".utf8), Data("5".utf8)])
     }
 
+    @Test func textRecognitionChoicesArrive() async throws {
+        let (off, later) = (item("off", hoursAgo: 1), item("later", hoursAgo: 2))
+        off.adopt(RecognitionChoice(isOn: false, changedAt: .now))
+        for item in [off, later] { try cloud.save(item) }
+        await mirror.refresh()
+        #expect(try items().map(\.recognizesText) == [false, true])
+
+        later.adopt(RecognitionChoice(isOn: false, changedAt: .now))
+        try cloud.save(later)
+        await mirror.refresh()
+        #expect(try items().map(\.recognizesText) == [false, false])
+    }
+
     @Test func anItemThatCantBeReadIsFetchedAgain() async throws {
         let (good, bad) = (item("good"), item("bad", hoursAgo: 1))
         try cloud.save(good)

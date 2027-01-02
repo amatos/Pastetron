@@ -38,6 +38,7 @@ struct HistoryRecordTests {
         item.preview = Data("preview".utf8)
         item.imageWidth = 40
         item.imageHeight = 20
+        item.adopt(RecognitionChoice(isOn: false, changedAt: .now))
         return item
     }
 
@@ -49,7 +50,11 @@ struct HistoryRecordTests {
             HistoryRecord.details(of: record)
                 == HistoryRecord.Details(
                     imageType: "public.png", size: 5, preview: Data("preview".utf8), imageWidth: 40, imageHeight: 20))
-        let names = ["sourceAppName", "sourceAppColor", "preview", "size", "imageWidth", "imageHeight"]
+        #expect(HistoryRecord.recognitionChoice(in: record) == item.recognitionChoice)
+        let names = [
+            "recognizesText", "recognizesTextChangedAt", "sourceAppName", "sourceAppColor", "preview", "size",
+            "imageWidth", "imageHeight",
+        ]
         #expect(Set(record.encryptedValues.allKeys()).isSuperset(of: names))
     }
 
@@ -62,6 +67,7 @@ struct HistoryRecordTests {
             HistoryRecord.change(in: record)
                 == .copied(Date(timeIntervalSinceReferenceDate: 1), source: ItemSource(app: "com.example.app")))
         #expect(HistoryRecord.details(of: record) == HistoryRecord.Details())
+        #expect(HistoryRecord.recognitionChoice(in: record) == nil)
         #expect(HistoryRecord.content(of: record) == CapturedContent(text: "text"))
     }
 
@@ -122,7 +128,11 @@ struct HistoryRecordTests {
         item.cloudRecord = HistoryRecord.metadata(of: first)
         item.isContentInCloud = true
         let second = try HistoryRecord.record(for: item, id: id, folder: folder)
-        #expect(Set(second.changedKeys()) == ["copiedAt", "sourceApp", "sourceAppName", "sourceAppColor", "deletedAt"])
+        #expect(
+            Set(second.changedKeys()) == [
+                "copiedAt", "sourceApp", "sourceAppName", "sourceAppColor", "deletedAt", "recognizesText",
+                "recognizesTextChangedAt",
+            ])
     }
 
     @Test func aDeletionClearsTheContentInICloud() throws {
@@ -139,6 +149,7 @@ struct HistoryRecordTests {
         #expect(HistoryRecord.change(in: record) == .deleted(date))
         #expect(HistoryRecord.content(of: record) == nil)
         #expect(HistoryRecord.details(of: record) == HistoryRecord.Details())
+        #expect(HistoryRecord.recognitionChoice(in: record) == nil)
     }
 
     @Test func unknownRecordsAndMissingFilesAreNotRead() throws {
